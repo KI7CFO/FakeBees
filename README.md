@@ -1,2 +1,243 @@
-# droneID_tester
-Fabricate a Drone flight and transmit DroneID packets
+# FakeBees — Drone ID Test Transmitter
+
+FakeBees is a controlled Remote ID transmission test fixture. It generates a
+deterministic synthetic flight and transmits standards-format Drone ID traffic
+so a separate local detector can be developed and validated.
+
+The initial target is an ESP32-S3 and an offline DroneAware/dump3411 receiver
+test setup. FakeBees is not intended to use real aircraft serial numbers,
+operator credentials, or public production identities.
+
+## Scope
+
+The first vertical slice is deliberately small:
+
+- ASTM F3411-22a / Open Drone ID message encoding.
+- BLE Legacy Advertising on the 2.4 GHz BLE 1M PHY.
+- One fixed synthetic identity.
+- One fixed circular flight profile.
+- A configurable flash-time flight profile, added as the vertical slice
+  becomes stable.
+- Automatic execution after boot; no host commands are required for a run.
+- Transmission stops after landing. A physical reset starts the next run.
+- Manual validation with dump3411 and/or an isolated DroneAware node.
+
+The ESP32-S3 is sufficient for the first BLE milestone. The Skydio X10E
+SR47P target is deferred because its observed Remote ID transmission is
+5 GHz, which the ESP32-S3 cannot transmit. ESP32-C5 or other suitable
+hardware will be evaluated later; 5 GHz support alone does not guarantee
+support for the required Wi-Fi Beacon or Wi-Fi NAN management-frame
+transmission APIs.
+
+## Flight behavior
+
+FakeBees uses a portable, deterministic flight model:
+
+1. Boot and perform hardware/configuration checks.
+2. Connect to the configured 2.4 GHz Wi-Fi network.
+3. Synchronize real time with NTP.
+4. Calculate the flight plan.
+5. Wait for the configurable countdown, defaulting to 10 seconds.
+6. Simulate takeoff, climb, outbound travel, circular flight, return, descent,
+   and landing.
+7. Stop all RF transmission after the final landing state.
+
+The flight model should provide smooth acceleration and deceleration while
+respecting configurable limits. It does not attempt to reproduce the
+performance characteristics of a particular aircraft.
+
+Initial motion parameters:
+
+- maximum speed;
+- altitude;
+- radius;
+- number of circles;
+- direction;
+- climb/descent rate;
+- acceleration/deceleration;
+- logical simulation rate;
+- simulated flight start time.
+
+The flight clock and each transport's standards-oriented transmission cadence
+remain separate. A 10 Hz logical model is a useful initial value, but radio
+adapters must use the cadence appropriate to their protocol.
+
+## Message and transport plan
+
+FakeBees will reuse an existing open-source Open Drone ID implementation where
+practical, especially `opendroneid-core-c`, rather than reimplementing all
+ASTM field encoding from scratch.
+
+BLE Legacy has a tight payload limit, so each advertisement carries one
+25-byte Open Drone ID message. The initial schedule should include valid
+instances of:
+
+- Basic ID;
+- Location/Vector;
+- System;
+- Operator ID;
+- Self-ID;
+- Authentication when a meaningful valid fixture is available.
+
+Message Pack is not part of the BLE Legacy first milestone. It is intended for
+larger transports such as BLE Extended Advertising, Wi-Fi Beacon, and Wi-Fi
+NAN.
+
+The first profile should use standards-oriented repetition:
+
+- Location/Vector at least once per second;
+- Basic ID and System at least once per second initially;
+- other static message families at least once every three seconds.
+
+Future adapters will reuse the same flight truth and synthetic identity while
+implementing their own transport packing and timing:
+
+- BLE Extended Advertising;
+- Wi-Fi Beacon at 2.4 GHz;
+- Wi-Fi NAN at 2.4 GHz;
+- 5 GHz transport qualification when appropriate hardware is available.
+
+## Time and Wi-Fi
+
+Real time synchronization is required by default. FakeBees will connect to the
+actual local Wi-Fi network and obtain time using NTP.
+
+The following behavior is fail-closed by default:
+
+- Wi-Fi connection failure: no transmission.
+- NTP synchronization failure: no transmission.
+- invalid configuration: no transmission.
+- unsupported protocol/capability: no silent fallback.
+- runtime flight or encoding failure: stop transmission and enter `ERROR`.
+
+Explicit opt-in flags may permit development fallback:
+
+```json
+{
+  "allow_wifi_connect_failure": false,
+  "allow_time_sync_failure": false
+}
+```
+
+If synthetic time fallback is enabled, FakeBees uses an automatically embedded
+build timestamp and logs that the time is synthetic.
+
+Wi-Fi credentials are never committed. The project will use an ignored local
+secrets file with a committed placeholder example. The exact file format will
+follow the simplest conventional ESP-IDF/C++ approach.
+
+## Status indication
+
+The ESP32-S3 NeoPixel is diagnostic only. LED failures are logged as warnings
+and do not prevent RF operation.
+
+Proposed states:
+
+| State | Indication |
+|---|---|
+| Boot/self-test | White single blink |
+| Acquiring Wi-Fi/time | Red slow pulse |
+| Wi-Fi connected, awaiting NTP | Cyan slow pulse |
+| Calculating flight plan | Orange double flash |
+| Countdown | Yellow once per second |
+| Flying/transmitting | Green steady/pulsing |
+| Returning/landing | Purple double slow pulse |
+| Complete/no more transmissions | White solid |
+| Fatal fail-closed error | Red rapid triple flash |
+
+The first board profile will support `neopixel` and `none`, with configurable
+data GPIO, color order, and brightness. Default brightness will be conservative
+and overridable. A short LED self-test runs before Wi-Fi acquisition.
+
+## Configuration
+
+The intended layout is:
+
+```text
+config/
+  fakebees.example.json       committed
+  fakebees.local.json         ignored
+  boards/
+    lonelybinary-esp32-s3.json committed
+
+include/
+  secrets.example.h           committed
+  secrets.local.h             ignored
+```
+
+The board profile contains hardware facts such as the NeoPixel GPIO. Local
+secrets contain Wi-Fi credentials only. Missing secrets produce a build
+warning rather than a build failure; normal boot-time fail-closed behavior
+still applies unless the relevant continuation flags are explicitly enabled.
+
+## Implementation and test strategy
+
+Use ESP-IDF with C++ and CMake:
+
+- portable C++ flight model and message/schedule core;
+- ESP-IDF transport and hardware adapters;
+- ESP-IDF Unity tests for embedded-facing code;
+- a host executable using the same portable core for fast development tests;
+- JSONL runtime logs for boot status, state transitions, transmission events,
+  errors, and completion.
+
+Host tests should cover:
+
+- configuration validation;
+- deterministic flight geometry;
+- smooth motion and maximum-speed enforcement;
+- takeoff, orbit, return, and exact landing;
+- circle count and direction;
+- message family coverage;
+- transport packing;
+- fail-closed behavior;
+- repeatable output from a fixed profile.
+
+A host-side oracle should generate expected truth logs independently enough to
+catch firmware/model errors. Hardware logs can then be compared for state
+transitions, positions, message types, sequence/order, and timing tolerances.
+Exact wall-clock timestamp matching is a low-priority acceptance criterion.
+
+## Milestones
+
+### Milestone 1 — BLE Legacy vertical slice
+
+- Build and run host tests in VS Code.
+- Validate a fixed synthetic identity and fixed circular flight.
+- Generate valid BLE Legacy Open Drone ID messages.
+- Flash an ESP32-S3.
+- Connect to Wi-Fi and synchronize NTP.
+- Execute the autonomous 10-second-countdown flight.
+- Stop after landing.
+- Confirm visibility and decoded content manually with dump3411/DroneAware.
+
+### Milestone 2 — Configurable BLE profile
+
+- Add validated flash-time JSON profiles.
+- Add configurable motion limits and flight geometry.
+- Add deterministic truth/runtime log comparison.
+- Add negative configuration tests and obvious fail-closed diagnostics.
+
+### Milestone 3 — BLE Extended
+
+- Verify ESP32-S3 controller and ESP-IDF support.
+- Implement extended advertising only where the hardware and stack support
+  the required mode.
+- Keep legacy and extended adapters independent.
+
+### Milestone 4 — Wi-Fi and additional hardware
+
+- Add 2.4 GHz Wi-Fi Beacon and/or NAN after BLE is proven.
+- Obtain and evaluate ESP32-C5 or other 5 GHz-capable hardware.
+- Verify raw management-frame capabilities before claiming 5 GHz support.
+- Add a Skydio X10E SR47P-oriented profile only after its observed transport
+  and band are confirmed.
+
+## Safety and test isolation
+
+Use synthetic identities and controlled test configurations. Keep test
+receivers offline or enforce ingress/egress controls so synthetic encounters
+are not forwarded to public DroneAware history or other production feeds.
+Use the lowest practical power and appropriate conducted, shielded, or
+controlled local test arrangements. Do not claim hardware or RF results
+without measurements.
