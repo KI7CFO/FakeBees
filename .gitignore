@@ -11,4 +11,11 @@ include/secrets.local.h
 build/
 dist/
 *.egg-info/
+.pio/
+
+# ESP-IDF/PlatformIO local configuration
+sdkconfig
+sdkconfig.*
+!sdkconfig.defaults
+!.pio/
 

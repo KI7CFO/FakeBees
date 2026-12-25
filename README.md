@@ -192,6 +192,87 @@ The example configuration is
 `config/fakebees.local.json` for local changes; the local file is ignored by
 Git.
 
+## ESP32-S3 build and flash
+
+The current hardware increment is a **non-transmitting firmware scaffold**.
+It only boots, prints chip/heap information, and reports `READY`; it does not
+initialize BLE, Wi-Fi, or transmit RF.
+
+PlatformIO Core 6.1.19 is the supported local build path for now. The current
+Lonely Binary hardware reference card identifies the onboard WS2812/RGB LED
+data line as **GPIO48**. The generic `esp32-s3-devkitc-1` board definition is
+used with committed overrides for this board. The committed board profile is
+`config/boards/lonelybinary-esp32-s3.json`.
+
+The connected board has been verified on `COM8` as:
+
+- ESP32-S3 revision 0.2;
+- 16 MB flash;
+- 8 MB embedded PSRAM;
+- BLE 5 LE and 2.4 GHz Wi-Fi;
+- onboard WS2812/RGB LED data on GPIO48.
+
+### Windows PowerShell
+
+From the repository root:
+
+```powershell
+cd C:\dev\src\DroneID_Mock_Transmitter\FakeBees
+
+# Host tests
+python -m unittest discover -s tests -v
+
+# Build firmware
+pio run
+
+# Flash the currently connected board (replace COM8 if needed)
+pio run -t upload --upload-port COM8
+
+# View boot/runtime logs
+pio device monitor --port COM8 --baud 115200
+```
+
+If `pio` is not on PATH, use the installed PlatformIO executable:
+
+```powershell
+$pio = "C:\Users\jason\.platformio\penv\Scripts\pio.exe"
+& $pio run
+& $pio run -t upload --upload-port COM8
+& $pio device monitor --port COM8 --baud 115200
+```
+
+### Linux
+
+From the repository root:
+
+```bash
+python3 -m unittest discover -s tests -v
+pio run
+pio run -t upload --upload-port /dev/ttyUSB0
+pio device monitor --port /dev/ttyUSB0 --baud 115200
+```
+
+The serial device may instead be `/dev/ttyACM0`. Confirm it with
+`python -m serial.tools.list_ports` or `ls /dev/ttyUSB* /dev/ttyACM*`.
+
+### Hardware smoke-test acceptance
+
+After flashing, the serial monitor should show:
+
+```text
+FakeBees firmware scaffold booted
+RF transmission: disabled
+READY: no transmission requested
+```
+
+This smoke test proves only that the selected board definition, build, flash,
+serial console, and basic ESP-IDF runtime work. It is not an RF or protocol
+test.
+
+The first hardware smoke test was completed successfully on December 25, 2026.
+The device booted the scaffold, reported the verified chip and memory values,
+and repeatedly logged `READY: no transmission requested`.
+
 ## Implementation and test strategy
 
 Use ESP-IDF with C++ and CMake:
