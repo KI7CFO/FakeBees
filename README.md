@@ -170,6 +170,28 @@ secrets contain Wi-Fi credentials only. Missing secrets produce a build
 warning rather than a build failure; normal boot-time fail-closed behavior
 still applies unless the relevant continuation flags are explicitly enabled.
 
+## Host-side development
+
+The first increment is dependency-free configuration validation and can run
+before an ESP32 or ESP-IDF is installed:
+
+```powershell
+cd C:\dev\src\DroneID_Mock_Transmitter\FakeBees
+python -m unittest discover -s tests -v
+```
+
+The Linux equivalent is:
+
+```bash
+cd /path/to/FakeBees
+python3 -m unittest discover -s tests -v
+```
+
+The example configuration is
+`config/fakebees.example.json`. Copy it to
+`config/fakebees.local.json` for local changes; the local file is ignored by
+Git.
+
 ## Implementation and test strategy
 
 Use ESP-IDF with C++ and CMake:
