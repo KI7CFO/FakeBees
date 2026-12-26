@@ -194,9 +194,11 @@ Git.
 
 ## ESP32-S3 build and flash
 
-The current hardware increment is a **non-transmitting firmware scaffold**.
-It only boots, prints chip/heap information, and reports `READY`; it does not
-initialize BLE, Wi-Fi, or transmit RF.
+The current hardware increment is a **non-transmitting firmware scaffold with
+the fixed flight clock enabled**. It boots, runs the LED self-test, executes
+the fixed synthetic flight using the ESP32 monotonic timer, and emits state
+transitions and 10 Hz truth samples as JSONL. It does not initialize BLE,
+Wi-Fi, or transmit RF.
 
 PlatformIO Core 6.1.19 is the supported local build path for now. The current
 Lonely Binary hardware reference card identifies the onboard WS2812/RGB LED
@@ -241,6 +243,14 @@ $pio = "C:\Users\jason\.platformio\penv\Scripts\pio.exe"
 & $pio device monitor --port COM8 --baud 115200
 ```
 
+If the PlatformIO dependency refresh fails on a disconnected Windows host,
+retry the build with the approved offline mode:
+
+```powershell
+$env:PLATFORMIO_OFFLINE = "1"
+& $pio run
+```
+
 ### Linux
 
 From the repository root:
@@ -258,27 +268,51 @@ The serial device may instead be `/dev/ttyACM0`. Confirm it with
 ### Hardware smoke-test acceptance
 
 After flashing, the onboard LED should briefly display white, red, green, blue,
-and white, then turn off. The serial monitor should show:
+and white, then turn off. The serial monitor should show the LED self-test,
+followed by JSONL truth samples:
 
 ```text
 FakeBees firmware scaffold booted
 LED_SELF_TEST_START: GPIO48 WS2812
 LED_SELF_TEST_COMPLETE
 RF transmission: disabled
-READY: no transmission requested
+FLIGHT_CLOCK_START: countdown_s=10.0 airborne_s=154.248
+{"event":"truth","state":"COUNTDOWN","flight_index":0,"elapsed_s":0.000,"east_m":0.000,"north_m":0.000,"relative_altitude_m":0.000,"speed_mps":0.000,"heading_deg":null,"phase_rad":null}
+{"event":"truth","state":"ASCEND","flight_index":0,"elapsed_s":10.010,"east_m":0.000,"north_m":0.000,"relative_altitude_m":0.029,"speed_mps":3.000,"heading_deg":null,"phase_rad":null}
+{"event":"truth","state":"ORBIT","flight_index":0,"elapsed_s":35.010,"east_m":0.095,"north_m":50.000,"relative_altitude_m":60.000,"speed_mps":10.000,"heading_deg":90.109,"phase_rad":0.001902}
+{"event":"truth","state":"LANDED","flight_index":0,"elapsed_s":164.310,"east_m":0.000,"north_m":0.000,"relative_altitude_m":0.000,"speed_mps":0.000,"heading_deg":null,"phase_rad":null}
+{"event":"truth","state":"IDLE","flight_index":0,"elapsed_s":194.310,"east_m":0.000,"north_m":0.000,"relative_altitude_m":0.000,"speed_mps":0.000,"heading_deg":null,"phase_rad":null}
+FLIGHT_CLOCK_COMPLETE: RF transmission remains disabled
 ```
 
 This smoke test proves only that the selected board definition, build, flash,
-serial console, basic ESP-IDF runtime, and status LED work. It is not an RF or
-protocol test. If the LED cannot initialize, FakeBees logs `LED_INIT_FAILED`
-and continues; the LED is never allowed to block RF operation.
+serial console, basic ESP-IDF runtime, status LED, and fixed flight state clock
+work. It is not an RF or protocol test. If the LED cannot initialize, FakeBees
+logs `LED_INIT_FAILED` and continues; the LED is never allowed to block RF
+operation.
 
-The hardware scaffold smoke test and GPIO48 NeoPixel self-test were completed
-successfully on December 25, 2026. The device booted the scaffold, reported
-the verified chip and memory values, displayed the self-test colors, and
-repeatedly logged `READY: no transmission requested`.
+The hardware scaffold, GPIO48 NeoPixel self-test, and Step 3 fixed flight
+clock/truth comparison were completed successfully on December 25, 2026. The
+device booted the scaffold, reported the verified chip and memory values,
+displayed the self-test colors, and produced 1,944 truth samples at 10 Hz.
 Manual reset-button verification also confirmed the NeoPixel visibly cycles
 through the colors rapidly and then turns off as expected.
+
+### Step 3 host comparison
+
+Save a serial capture containing the device output, then run:
+
+```powershell
+python tools\compare_flight_log.py C:\path\to\flight.log
+```
+
+The comparator ignores non-JSON boot lines, validates every truth sample
+against `fakebees.flight`, checks the complete state sequence, and allows
+bounded scheduler jitter at phase boundaries. The COM8 capture passed with:
+
+```text
+PASS: 1944 truth samples matched the host oracle
+```
 
 ## Implementation and test strategy
 

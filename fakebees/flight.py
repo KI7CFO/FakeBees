@@ -261,7 +261,11 @@ def sample_at(config: dict[str, Any], elapsed_s: float) -> FlightSample:
 
     flight_index = int(after_countdown // derived.cycle_s)
     cycle_elapsed = after_countdown - flight_index * derived.cycle_s
-    if cycle_elapsed > derived.airborne_s:
+    # Preserve a visible touchdown sample for the configured truth cadence.
+    # This makes a 10 Hz device log observable at the DESCEND -> LANDED
+    # boundary even when the scheduler does not land on the exact timestamp.
+    landing_hold_s = 1.0 / float(config["test"]["sample_hz"])
+    if cycle_elapsed > derived.airborne_s + landing_hold_s:
         return FlightSample(
             elapsed_s=elapsed_s,
             flight_index=flight_index,

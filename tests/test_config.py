@@ -93,6 +93,20 @@ class FlightTests(unittest.TestCase):
         self.assertEqual(landed.relative_altitude_m, 0.0)
         self.assertEqual((landed.east_m, landed.north_m), (0.0, 0.0))
         self.assertEqual(
+            sample_at(
+                self.config,
+                touchdown + 1.0 / self.config["test"]["sample_hz"] - 0.001,
+            ).state,
+            FlightState.LANDED,
+        )
+        self.assertEqual(
+            sample_at(
+                self.config,
+                touchdown + 1.0 / self.config["test"]["sample_hz"] + 0.001,
+            ).state,
+            FlightState.WAIT,
+        )
+        self.assertEqual(
             sample_at(self.config, touchdown + self.config["flight"]["wait_after_landing_s"] + 0.001).state,
             FlightState.IDLE,
         )

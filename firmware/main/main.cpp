@@ -2,8 +2,11 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_timer.h"
+#include "flight_runtime.h"
 #include "led_strip.h"
 #include "led_strip_rmt.h"
+#include <cstdio>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -75,6 +78,57 @@ void run_led_self_test(led_strip_handle_t strip) {
     led_strip_clear(strip);
     ESP_LOGI(kTag, "LED_SELF_TEST_COMPLETE");
 }
+
+void log_flight_sample(const FlightSample& sample) {
+    std::printf(
+        "{\"event\":\"truth\",\"state\":\"%s\",\"flight_index\":%lu,"
+        "\"elapsed_s\":%.3f,\"east_m\":%.3f,\"north_m\":%.3f,"
+        "\"relative_altitude_m\":%.3f,\"speed_mps\":%.3f,"
+        "\"heading_deg\":",
+        flight_state_name(sample.state),
+        static_cast<unsigned long>(sample.flight_index), sample.elapsed_s,
+        sample.east_m, sample.north_m, sample.relative_altitude_m,
+        sample.speed_mps);
+    if (sample.has_heading) {
+        std::printf("%.3f", sample.heading_deg);
+    } else {
+        std::printf("null");
+    }
+    std::printf(",\"phase_rad\":");
+    if (sample.has_phase) {
+        std::printf("%.6f", sample.phase_rad);
+    } else {
+        std::printf("null");
+    }
+    std::printf("}\n");
+    std::fflush(stdout);
+}
+
+void run_fixed_flight_clock() {
+    constexpr TickType_t tick_period = pdMS_TO_TICKS(100);
+    constexpr double sample_period_s = 0.1;
+    FlightState last_state = FlightState::kIdle;
+    const int64_t start_us = esp_timer_get_time();
+    const FlightTiming timing = fixed_flight_timing();
+
+    ESP_LOGI(kTag, "FLIGHT_CLOCK_START: countdown_s=%.1f airborne_s=%.3f",
+             timing.countdown_s, timing.airborne_s);
+    while (true) {
+        const double elapsed_s =
+            static_cast<double>(esp_timer_get_time() - start_us) / 1000000.0;
+        const FlightSample flight_sample =
+            fixed_flight_sample(elapsed_s, sample_period_s);
+        log_flight_sample(flight_sample);
+        if (flight_sample.state != last_state) {
+            last_state = flight_sample.state;
+        }
+        if (flight_sample.state == FlightState::kIdle) {
+            break;
+        }
+        vTaskDelay(tick_period);
+    }
+    ESP_LOGI(kTag, "FLIGHT_CLOCK_COMPLETE: RF transmission remains disabled");
+}
 }
 
 extern "C" void app_main() {
@@ -92,9 +146,5 @@ extern "C" void app_main() {
 
     led_strip_handle_t status_led = create_status_led();
     run_led_self_test(status_led);
-
-    while (true) {
-        ESP_LOGI(kTag, "READY: no transmission requested");
-        vTaskDelay(pdMS_TO_TICKS(5000));
-    }
+    run_fixed_flight_clock();
 }
