@@ -12,6 +12,7 @@ build/
 dist/
 *.egg-info/
 .pio/
+managed_components/
 
 # ESP-IDF/PlatformIO local configuration
 sdkconfig

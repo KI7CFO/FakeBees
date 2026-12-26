@@ -257,21 +257,28 @@ The serial device may instead be `/dev/ttyACM0`. Confirm it with
 
 ### Hardware smoke-test acceptance
 
-After flashing, the serial monitor should show:
+After flashing, the onboard LED should briefly display white, red, green, blue,
+and white, then turn off. The serial monitor should show:
 
 ```text
 FakeBees firmware scaffold booted
+LED_SELF_TEST_START: GPIO48 WS2812
+LED_SELF_TEST_COMPLETE
 RF transmission: disabled
 READY: no transmission requested
 ```
 
 This smoke test proves only that the selected board definition, build, flash,
-serial console, and basic ESP-IDF runtime work. It is not an RF or protocol
-test.
+serial console, basic ESP-IDF runtime, and status LED work. It is not an RF or
+protocol test. If the LED cannot initialize, FakeBees logs `LED_INIT_FAILED`
+and continues; the LED is never allowed to block RF operation.
 
-The first hardware smoke test was completed successfully on December 25, 2026.
-The device booted the scaffold, reported the verified chip and memory values,
-and repeatedly logged `READY: no transmission requested`.
+The hardware scaffold smoke test and GPIO48 NeoPixel self-test were completed
+successfully on December 25, 2026. The device booted the scaffold, reported
+the verified chip and memory values, displayed the self-test colors, and
+repeatedly logged `READY: no transmission requested`.
+Manual reset-button verification also confirmed the NeoPixel visibly cycles
+through the colors rapidly and then turns off as expected.
 
 ## Implementation and test strategy
 
