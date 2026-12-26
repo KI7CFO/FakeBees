@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Local configuration and credentials
+config/fakebees.local.json
+include/secrets.local.h
+
+# Build and test output
+build/
+dist/
+*.egg-info/
+.pio/
+
+# ESP-IDF/PlatformIO local configuration
+sdkconfig
+sdkconfig.*
+!sdkconfig.defaults
+!.pio/
+

@@ -1,0 +1,17 @@
+{
+  "board": "lonelybinary-esp32-s3",
+  "platformio_board": "esp32-s3-devkitc-1",
+  "flash_size_mb": 16,
+  "psram": "8MB embedded",
+  "neopixel": {
+    "enabled": true,
+    "type": "ws2812",
+    "data_gpio": 48,
+    "color_order": "GRB",
+    "default_brightness": 16
+  },
+  "serial": {
+    "detected_port": "COM8",
+    "baud": 115200
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "home": {
+    "lat_deg": 0.01,
+    "lon_deg": -0.01,
+    "ellipsoid_m": 25.0
+  },
+  "flight": {
+    "height_above_launch_m": 60.0,
+    "diameter_m": 100.0,
+    "speed_mps": 10.0,
+    "laps": 3,
+    "clockwise": true,
+    "climb_mps": 3.0,
+    "descent_mps": 2.0,
+    "acceleration_mps2": 1.0,
+    "wait_after_landing_s": 30.0,
+    "repeat": false
+  },
+  "identity": {
+    "fixture_id": "LAB-001",
+    "make": "Test Lab",
+    "model": "Circle Fixture",
+    "ua_type": "multirotor",
+    "id_type": "serial",
+    "aircraft_id_fixture": "synthetic-serial-01",
+    "operator_id_fixture": "synthetic-operator-01",
+    "operator_location": "home",
+    "description": "LAB TEST ONLY"
+  },
+  "test": {
+    "mode": "ble_legacy",
+    "sample_hz": 10.0,
+    "countdown_s": 10.0,
+    "simulation_start_utc": "2026-01-01T00:00:00Z",
+    "allow_wifi_connect_failure": false,
+    "allow_time_sync_failure": false,
+    "seed": 42,
+    "profile": "baseline"
+  }
+}
